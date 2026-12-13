@@ -21,7 +21,7 @@ describe("crop", () => {
   it("Should fail if a cropping area value is out of bounds", async () => {
     // Arrange
     const originalImage = Buffer.from(imagePngWhite1x1, "base64");
-    const image = sharp(originalImage, { failOnError: false }).withMetadata();
+    const image = sharp(originalImage, { failOn: "none" }).withMetadata();
     const edits: ImageEdits = {
       crop: { left: 0, top: 0, width: 100, height: 100 },
     };
@@ -45,7 +45,7 @@ describe("crop", () => {
   it("Should pass with a standard crop", async () => {
     // 5x5 png
     const originalImage = Buffer.from(imagePngWhite5x5, "base64");
-    const image = sharp(originalImage, { failOnError: true });
+    const image = sharp(originalImage, { failOn: "warning" });
     const edits: ImageEdits = {
       crop: { left: 0, top: 0, width: 1, height: 1 },
     };
@@ -54,7 +54,11 @@ describe("crop", () => {
     const imageHandler = new ImageHandler(s3Client, rekognitionClient);
     const result = await imageHandler.applyEdits(image, edits, false);
     const resultBuffer = await result.toBuffer();
-    expect(resultBuffer).toEqual(Buffer.from(imagePngWhite1x1, "base64"));
+    // Compare decoded pixels, not PNG bytes: libvips' encoder output (zlib stream, pHYs rounding) shifts between sharp releases.
+    const expected = Buffer.from(imagePngWhite1x1, "base64");
+    expect(await sharp(resultBuffer).raw().toBuffer({ resolveWithObject: true })).toEqual(
+      await sharp(expected).raw().toBuffer({ resolveWithObject: true })
+    );
   });
 
   // confirm that an invalid attribute sharp crop request containing *right* rather than *top* returns as a cropping error,
@@ -63,7 +67,7 @@ describe("crop", () => {
   it("Should fail with an invalid crop request", async () => {
     // 5x5 png
     const originalImage = Buffer.from(imagePngWhite5x5, "base64");
-    const image = sharp(originalImage, { failOnError: false }).withMetadata();
+    const image = sharp(originalImage, { failOn: "none" }).withMetadata();
     const edits: ImageEdits = {
       crop: { left: 0, right: 0, width: 1, height: 1 },
     };
